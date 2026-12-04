@@ -1,0 +1,37 @@
+name: Verify Aevum public URL
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify public page
+        run: |
+          set -eu
+          url="https://aevum-ecotone.github.io/"
+          ok=0
+          for delay in 0 20 40 80; do
+            sleep "$delay"
+            if curl --fail --silent --show-error --location --max-time 30 "$url" -o /tmp/page.html && grep -q '<title>Aevum Ecotone</title>' /tmp/page.html; then
+              ok=1
+              break
+            fi
+          done
+          test "$ok" = 1
+          printf '{"status":"public","url":"%s","source_commit":"%s","verified_at":"%s"}\n' "$url" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > public-status.json
+      - name: Record independent verification
+        run: |
+          git config user.name "aevum-ecotone"
+          git config user.email "aevum.ecotone.life@gmail.com"
+          git add public-status.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Verify official public URL [skip actions]"
+          git push
